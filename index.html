@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a0d13">
+  <title>Araña 3D en el código</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;800&display=swap');
+    :root{color-scheme:dark;--bg:#0a0d13;--panel:rgba(13,17,26,.9);--line:#232b3a;--ink:#d7e0ee;--dim:#7d8aa0;--accent:#f0b64a;--danger:#ff6b5e}
+    *{box-sizing:border-box}
+    html,body{width:100%;height:100%;margin:0;overflow:hidden;background:var(--bg);overscroll-behavior:none}
+    body{font-family:"JetBrains Mono",ui-monospace,monospace;color:var(--ink)}
+    #stage{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair;-webkit-tap-highlight-color:transparent}
+    header{position:fixed;inset:0 0 auto;z-index:1;pointer-events:none;background:linear-gradient(rgba(10,13,19,.88),rgba(10,13,19,.35));border-bottom:1px solid rgba(35,43,58,.65)}
+    .tab{height:45px;display:flex;align-items:center;gap:11px;padding:0 16px}
+    .dots{display:flex;gap:6px}.dots i{width:9px;height:9px;border-radius:50%;background:#3a4356}.dots i:last-child{background:var(--accent)}
+    h1{font-size:13px;font-weight:600;letter-spacing:.03em;margin:0}h1 span{font-weight:400;color:var(--dim)}
+    #status{margin-left:auto;color:#8290a7;font-size:11px;font-style:italic}
+    .hint{margin:0;padding:2px 16px 9px;color:#75839a;font-size:11px}
+    nav{position:fixed;z-index:2;inset:auto 0 0;background:var(--panel);border-top:1px solid var(--line);backdrop-filter:blur(14px);padding:11px 12px max(12px,env(safe-area-inset-bottom))}
+    .buttons{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px;max-width:760px;margin:auto}
+    button{min-height:62px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.025);color:var(--ink);font:inherit;font-size:11px;font-weight:600;line-height:1.3;cursor:pointer;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:5px;transition:transform .12s,background .15s,border-color .15s,color .15s}
+    button:hover{transform:translateY(-2px);background:rgba(255,255,255,.06)}
+    button:active{transform:scale(.97)}
+    button.active{border-color:var(--accent);background:rgba(240,182,74,.12);color:var(--accent)}
+    button.danger{color:var(--danger)}
+    button svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+    @media(max-width:600px){.buttons{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}button{min-height:54px}.hint{font-size:10px;padding-left:12px}#status{display:none}.tab{padding:0 12px}}
+  </style>
+</head>
+<body>
+  <canvas id="stage" aria-label="Araña animada; toca el código para moverla y arrastra para jugar"></canvas>
+  <header>
+    <div class="tab"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><h1>arana.js <span>— está viva</span></h1><span id="status" aria-live="polite">// paseando por el código</span></div>
+    <p class="hint">Toca el código y va · arrástralo para moverlo · agarra a la araña y suéltala</p>
+  </header>
+  <nav aria-label="Acciones de la araña"><div class="buttons">
+    <button data-action="web"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M12 2v8m0 4v8M2 12h8m4 0h8M5 5l5 5m4 4 5 5m0-14-5 5m-4 4-5 5M7 3l2 7m6 4 2 7m4-14-7 2m-4 2-7 2"/></svg>Telaraña</button>
+    <button data-action="hang"><svg viewBox="0 0 24 24"><path d="M12 2v17m-7-7 7 7 7-7"/></svg>Colgarse</button>
+    <button data-action="jump"><svg viewBox="0 0 24 24"><path d="M5 19 19 5M10 5h9v9"/><path d="M4 13v7h7"/></svg>Saltar</button>
+    <button data-action="hunt"><svg viewBox="0 0 24 24"><path d="M12 12c-2-3-7-3-8 1s4 6 8 4 8 0 8-4-5-4-8-1Z"/><path d="m8 10-2-4m10 4 2-4M9 15h.01M15 15h.01"/></svg>Cazar mosca</button>
+    <button class="danger" data-action="rampage"><svg viewBox="0 0 24 24"><path d="m14 3 7 7-4 4-7-7zM3 21l8-8m-7 0 7 7m2-15-3 3m9 2 3-3"/></svg>Romper todo</button>
+    <button data-action="repair"><svg viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6 9a7 7 0 0 1 12-2l2 2M4 15l2 2a7 7 0 0 0 12-2"/></svg>Reparar</button>
+  </div></nav>
+  <script>
+  (() => {
+    const canvas=document.querySelector("#stage"),ctx=canvas.getContext("2d"),status=document.querySelector("#status");
+    const lines=[
+      "// arana.js — no tocar, está viva","const lienzo = document.querySelector('#codigo');","const ctx = lienzo.getContext('2d');","",
+      "class Arana {","  constructor(x, y) {","    this.x = x; this.y = y;","    this.patas = crearPatas(8);","    this.hambre = 0.7;","    this.hilo = new HiloDeSeda();","    this.ojos = 8;","  }","",
+      "  caminar(destino) {","    while (!this.llego(destino)) {","      this.paso('izquierda');","      this.paso('derecha');","      this.respirar();","    }","  }","",
+      "  tejer(radio) {","    for (let vuelta = 0; vuelta < 9; vuelta++) {","      this.girar(0.7);","      this.soltarHilo(radio - vuelta * 12);","    }","    this.esperarEnElCentro();","  }","",
+      "  colgarse() {","    this.pegarHiloAlTecho();","    this.bajarDespacio(240);","    this.balancearse();","  }","",
+      "  cazar(mosca) {","    if (mosca.estaCerca()) this.saltar();","    this.envolver(mosca, 'seda');","    this.hambre = 0;","  }","",
+      "  mirar(quien) {","    // los ocho ojos, todos a la vez","    return quien.estaMirando;","  }","",
+      "  romperTodo() {","    throw new Error('ups');","  }","}","","const ella = new Arana(120, 80);","ella.caminar({ x: 400, y: 300 });","ella.tejer(180);","// fin del archivo... ¿o no?"
+    ];
+    const colors=["#c3cede","#c792ea","#9ece8a","#f0a35e","#5d6b82","#82aaff","#ffcb6b","#89a4c7"];
+    const words=new Set(["const","let","class","constructor","while","for","if","return","new","throw","this"]);
+    let W=0,H=0,dpr=1,font=14,charW=8,lineH=22,gutter=46,codeX=60,codeY=92,panelH=100,time=0;
+    const chars=[],spider={x:-80,y:260,tx:280,ty:260,z:0,heading:0,mode:"goto",t:0,web:0,hang:0,fly:null,jumpFrom:{x:0,y:0}};
+    let pointer={x:-1e3,y:-1e3,down:false,startX:0,startY:0,lastX:0,lastY:0},grabSpider=false,grabbed=[],shake=0;
+    const rand=(a,b)=>a+Math.random()*(b-a),clamp=(n,a,b)=>Math.max(a,Math.min(b,n)),lerp=(a,b,t)=>a+(b-a)*t;
+    for(let li=0;li<lines.length;li++)for(let ci=0;ci<lines[li].length;ci++)if(lines[li][ci]!==" ")chars.push({li,ci,ch:lines[li][ci],x:0,y:0,hx:0,hy:0,vx:0,vy:0,rot:0,state:"home",color:colorAt(lines[li],ci),pile:rand(0,24)});
+    function colorAt(line,i){if(line.slice(0,i).includes("//"))return 4;const s=line[i];if(s==="'"||s==='"')return 2;if(/[0-9]/.test(s))return 3;if(/[{}()[\];,.=<>!+\-*\/]/.test(s))return 7;const m=line.slice(0,i+1).match(/[A-Za-z_$][\w$]*$/);if(m){const w=m[0];if(words.has(w))return 1;if(/^[A-Z]/.test(w))return 6;if(line[i+1]==="(")return 5}return 0}
+    function resize(){const r=canvas.getBoundingClientRect();W=r.width;H=r.height;dpr=Math.min(devicePixelRatio||1,2);canvas.width=W*dpr;canvas.height=H*dpr;gutter=W<640?34:48;font=clamp((W-gutter-30)/(Math.max(...lines.map(x=>x.length))*.61),9,15);ctx.font=`${font}px "JetBrains Mono",monospace`;charW=ctx.measureText("M").width;lineH=font*1.58;codeX=gutter+14;panelH=W<600?146:96;for(const c of chars){const x=codeX+c.ci*charW,y=codeY+c.li*lineH;if(!c.hx){c.x=x;c.y=y}else if(c.state!=="loose"){c.x+=x-c.hx;c.y+=y-c.hy}c.hx=x;c.hy=y}if(spider.x<0){spider.x=W*.45;spider.y=H*.43;spider.tx=spider.x;spider.ty=spider.y}}
+    new ResizeObserver(resize).observe(canvas);resize();
+    function setStatus(s,active=""){status.textContent=s;document.querySelectorAll("button").forEach(b=>b.classList.toggle("active",b.dataset.action===active))}
+    function point(){return{x:rand(65,W-55),y:rand(125,Math.max(150,H-panelH-55))}}
+    function action(name){spider.t=0;spider.fly=null;spider.hang=0;switch(name){
+      case"web":spider.mode="web";spider.web=1;spider.tx=spider.x;spider.ty=spider.y;setStatus("// tejiendo la telaraña…","web");break;
+      case"hang":spider.mode="hang";spider.hang=0;spider.tx=clamp(spider.x,80,W-80);spider.ty=120;setStatus("// subiendo a colgarse…","hang");break;
+      case"jump":spider.mode="jump";spider.jumpFrom={x:spider.x,y:spider.y};{const p=pointer.x>0?{x:clamp(pointer.x,60,W-60),y:clamp(pointer.y,120,H-panelH-30)}:point();spider.tx=p.x;spider.ty=p.y}setStatus("// calculando el salto…","jump");break;
+      case"hunt":spider.mode="hunt";spider.fly={x:rand(100,W-50),y:rand(140,H-panelH-50),t:0};setStatus("// ¡una mosca! a cazar","hunt");break;
+      case"rampage":spider.mode="rampage";spider.t=7;shake=3;setStatus("// ¡rompiendo todo el código!","rampage");break;
+      case"repair":chars.forEach(c=>c.state="returning");spider.mode="repair";spider.tx=W/2;spider.ty=H*.42;setStatus("// reparando el archivo…","repair");break
+    }}
+    document.querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>action(b.dataset.action)));
+    function moveTo(dt,speed){const dx=spider.tx-spider.x,dy=spider.ty-spider.y,d=Math.hypot(dx,dy);if(d<4)return d;const a=Math.atan2(dy,dx);spider.heading+=Math.atan2(Math.sin(a-spider.heading),Math.cos(a-spider.heading))*Math.min(1,dt*6);spider.x+=Math.cos(spider.heading)*Math.min(d,speed*dt);spider.y+=Math.sin(spider.heading)*Math.min(d,speed*dt);return d}
+    function update(dt){time+=dt;spider.t+=dt;
+      if(spider.mode==="wander"||spider.mode==="goto"){if(moveTo(dt,spider.mode==="goto"?220:90)<8){spider.mode="idle";spider.t=0}if(spider.mode==="idle"&&spider.t>1.3){const p=point();spider.tx=p.x;spider.ty=p.y;spider.mode="wander";spider.t=0;setStatus("// paseando por el código")}}
+      if(spider.mode==="jump"){const t=clamp(spider.t/.68,0,1);spider.x=lerp(spider.jumpFrom.x,spider.tx,t);spider.y=lerp(spider.jumpFrom.y,spider.ty,t);spider.z=Math.sin(t*Math.PI)*110;if(t>=1){spider.z=0;spider.mode="idle";spider.t=0;setStatus("// ¡saltó!")}}
+      if(spider.mode==="web"){if(moveTo(dt,220)<8){spider.web=Math.min(1,spider.web+dt*.22);if(spider.web>=1){spider.mode="idle";setStatus("// esperando en su telaraña","web")}}}
+      if(spider.mode==="hang"){if(spider.hang<1){if(moveTo(dt,180)<10)spider.hang=1}else{spider.y=lerp(spider.y,H*.55,dt*.7);spider.x=spider.tx+Math.sin(time*1.5)*35;spider.z=22;if(spider.t>7){spider.mode="idle";spider.z=0;setStatus("// soltó el hilo")}}}
+      if(spider.mode==="hunt"&&spider.fly){const f=spider.fly;f.t+=dt;f.x+=Math.sin(time*3)*70*dt;f.y+=Math.cos(time*4)*55*dt;spider.tx=f.x;spider.ty=f.y;moveTo(dt,270);if(Math.hypot(f.x-spider.x,f.y-spider.y)<28){spider.mode="idle";spider.fly=null;setStatus("// ¡la atrapó!")}}
+      if(spider.mode==="rampage"){spider.t-=dt;for(const c of chars){const d=Math.hypot(c.x-spider.x,c.y-spider.y);if(d<55&&d>0){c.state="loose";c.vx+=(c.x-spider.x)/d*rand(80,230);c.vy-=rand(100,300)}}if(Math.random()<dt*14)shake=2;if(spider.t<=0){spider.mode="idle";setStatus("// uff. quedó cansada")}}
+      if(spider.mode==="repair"){let pending=false;for(const c of chars){if(Math.hypot(c.hx-c.x,c.hy-c.y)>2)pending=true}if(!pending&&spider.t>1){spider.mode="idle";setStatus("// archivo reparado. como nuevo")}}
+      if(spider.mode==="grabbed"){spider.x=lerp(spider.x,pointer.x,dt*14);spider.y=lerp(spider.y,pointer.y,dt*14);spider.z=55}
+      if(spider.mode==="fall"){spider.z-=500*dt;if(spider.z<=0){spider.z=0;spider.mode="idle";setStatus("// ¡eh! eso dolió")}}
+      if(spider.mode!=="hang"&&spider.mode!=="grabbed"){spider.x=clamp(spider.x,24,W-24);spider.y=clamp(spider.y,72,H-panelH-24)}
+      for(const c of chars){if(c.state==="held")continue;if(c.state==="loose"){c.vy+=850*dt;c.x+=c.vx*dt;c.y+=c.vy*dt;c.vx*=Math.pow(.35,dt);const floor=H-panelH-8-c.pile;if(c.y>floor){c.y=floor;c.vy*=-.28;if(Math.abs(c.vy)<18)c.vy=0}}else{c.vx+=(c.hx-c.x)*(c.state==="returning"?45:95)*dt-c.vx*9*dt;c.vy+=(c.hy-c.y)*(c.state==="returning"?45:95)*dt-c.vy*9*dt;c.x+=c.vx*dt;c.y+=c.vy*dt;if(Math.hypot(c.hx-c.x,c.hy-c.y)<2){c.x=c.hx;c.y=c.hy;c.vx=c.vy=0;c.state="home"}}}
+      shake=Math.max(0,shake-dt*10)
+    }
+    function draw(){ctx.setTransform(dpr,0,0,dpr,0,0);const bg=ctx.createRadialGradient(W/2,H*.4,30,W/2,H*.5,Math.max(W,H));bg.addColorStop(0,"#101623");bg.addColorStop(1,"#080b11");ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);ctx.save();if(shake)ctx.translate(rand(-shake,shake),rand(-shake,shake));
+      const row=Math.round((spider.y-codeY)/lineH);if(row>=0&&row<lines.length){ctx.fillStyle="rgba(130,170,255,.055)";ctx.fillRect(0,codeY+row*lineH-lineH*.72,W,lineH)}
+      ctx.font=`${font*.9}px "JetBrains Mono",monospace`;ctx.textAlign="right";for(let i=0;i<lines.length;i++){const y=codeY+i*lineH;if(y>H+20)break;ctx.fillStyle=i===row?"#9db8dd":"#3d4a61";ctx.fillText(i+1,gutter-8,y)}
+      ctx.strokeStyle="rgba(120,140,175,.12)";ctx.beginPath();ctx.moveTo(gutter,60);ctx.lineTo(gutter,H);ctx.stroke();ctx.font=`${font}px "JetBrains Mono",monospace`;ctx.textAlign="left";
+      for(const c of chars){if(c.y>H+25||c.x>W+12)continue;ctx.save();ctx.translate(c.x,c.y);ctx.rotate(c.rot||0);ctx.fillStyle=colors[c.color];ctx.globalAlpha=c.state==="loose"?.95:.95;ctx.fillText(c.ch,0,0);ctx.restore()}
+      if(spider.web>0){ctx.save();ctx.globalAlpha=spider.web;ctx.strokeStyle="rgba(226,235,248,.48)";ctx.lineWidth=1;const cx=spider.x,cy=spider.y,r=Math.min(W,H)*.27;for(let i=0;i<11;i++){const a=i/11*Math.PI*2;ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+Math.cos(a)*r,cy+Math.sin(a)*r*.9);ctx.stroke()}for(let j=1;j<=7;j++){ctx.beginPath();for(let i=0;i<=11;i++){const a=i/11*Math.PI*2,rr=r*j/7;if(i===0)ctx.moveTo(cx+Math.cos(a)*rr,cy+Math.sin(a)*rr*.9);else ctx.lineTo(cx+Math.cos(a)*rr,cy+Math.sin(a)*rr*.9)}ctx.stroke()}ctx.restore()}
+      if(spider.fly){ctx.fillStyle="#aab4c3";ctx.beginPath();ctx.ellipse(spider.fly.x,spider.fly.y,7,4,0,0,Math.PI*2);ctx.fill();ctx.fillStyle="rgba(220,235,255,.65)";ctx.beginPath();ctx.ellipse(spider.fly.x-2,spider.fly.y-5,6,2,-.4,0,Math.PI*2);ctx.fill()}
+      drawSpider();ctx.restore()
+    }
+    function drawSpider(){const x=spider.x,y=spider.y-spider.z,s=clamp(Math.min(W,H)/460,.7,1.15),a=spider.heading,fx=Math.cos(a),fy=Math.sin(a),sx=-fy,sy=fx;
+      ctx.fillStyle="rgba(0,0,0,.32)";ctx.beginPath();ctx.ellipse(spider.x+spider.z*.25,spider.y+10,45*s,16*s,0,0,Math.PI*2);ctx.fill();
+      for(let side of [-1,1])for(let i=0;i<4;i++){const f=[42,25,-8,-38][i],q=[48,60,60,52][i]*side,hx=x+fx*f*.3*s+sx*9*side*s,hy=y+fy*f*.3*s+sy*9*side*s,ex=x+(fx*f+sx*q)*s,ey=y+(fy*f+sy*q)*s+Math.sin(time*9+i*2+side)*3;ctx.strokeStyle=side===1?"#493723":"#251b13";ctx.lineWidth=(i===0?5:4)*s;ctx.lineCap="round";ctx.beginPath();ctx.moveTo(hx,hy);ctx.quadraticCurveTo((hx+ex)/2+sx*side*12*s,Math.min(hy,ey)-24*s,ex,ey);ctx.stroke();ctx.lineWidth=2*s;ctx.beginPath();ctx.moveTo(ex,ey);ctx.lineTo(ex+fx*8*s,ey+fy*8*s);ctx.stroke()}
+      const ab=ctx.createRadialGradient(x-fx*34*s,y-fy*34*s-12*s,2,x-fx*30*s,y-fy*30*s,42*s);ab.addColorStop(0,"#80603d");ab.addColorStop(1,"#211710");ctx.fillStyle=ab;ctx.beginPath();ctx.ellipse(x-fx*30*s,y-fy*30*s-12*s,34*s,25*s,a,0,Math.PI*2);ctx.fill();
+      const head=ctx.createRadialGradient(x-7*s,y-23*s,2,x,y,28*s);head.addColorStop(0,"#725435");head.addColorStop(1,"#20160e");ctx.fillStyle=head;ctx.beginPath();ctx.ellipse(x+fx*14*s,y+fy*14*s-15*s,21*s,16*s,a,0,Math.PI*2);ctx.fill();
+      for(let i=0;i<8;i++){const side=i%2?1:-1,xx=x+fx*(28+(i>3?-5:2))*s+sx*(i<2?5:i<4?12:i<6?17:2)*side*s,yy=y+fy*28*s+sy*(i<2?5:i<4?12:i<6?17:2)*side*s-17*s;ctx.fillStyle="#090806";ctx.beginPath();ctx.arc(xx,yy,(i<2?3.2:2)*s,0,Math.PI*2);ctx.fill();ctx.fillStyle="#fff4dd";ctx.beginPath();ctx.arc(xx+1,yy-1,1*s,0,Math.PI*2);ctx.fill()}
+    }
+    let prev=performance.now();function frame(now){const dt=Math.min(.033,(now-prev)/1000);prev=now;update(dt);draw();requestAnimationFrame(frame)}requestAnimationFrame(frame);
+    function pos(e){const r=canvas.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}}
+    canvas.addEventListener("pointerdown",e=>{const p=pos(e);pointer.down=true;pointer.x=p.x;pointer.y=p.y;pointer.startX=p.x;pointer.startY=p.y;pointer.lastX=p.x;pointer.lastY=p.y;canvas.setPointerCapture(e.pointerId);grabSpider=Math.hypot(p.x-spider.x,p.y-(spider.y-spider.z))<58;grabbed=[];if(!grabSpider)for(const c of chars)if(Math.hypot(c.x-p.x,c.y-p.y)<35){grabbed.push(c);c.state="held";c.ox=c.x-p.x;c.oy=c.y-p.y}});
+    canvas.addEventListener("pointermove",e=>{const p=pos(e);pointer.x=p.x;pointer.y=p.y;if(pointer.down){if(grabSpider&&Math.hypot(p.x-pointer.startX,p.y-pointer.startY)>10)spider.mode="grabbed";for(const c of grabbed){c.x=p.x+c.ox;c.y=p.y+c.oy}pointer.lastX=p.x;pointer.lastY=p.y}});
+    function up(e){if(!pointer.down)return;const p=pos(e),d=Math.hypot(p.x-pointer.startX,p.y-pointer.startY);pointer.down=false;if(grabSpider){if(spider.mode==="grabbed"){spider.mode="fall";spider.z=40}else{spider.mode="idle";spider.t=0;setStatus("// ¿qué? ¿querés pelea?")}}else{for(const c of grabbed){c.state="loose";c.vx=(p.x-pointer.startX)*2;c.vy=(p.y-pointer.startY)*2}if(d<12){spider.tx=p.x;spider.ty=p.y;spider.mode="goto";spider.web=0;setStatus("// voy, voy…")}}grabbed=[];grabSpider=false}
+    canvas.addEventListener("pointerup",up);canvas.addEventListener("pointercancel",up);
+  })();
+  </script>
+</body>
+</html>
